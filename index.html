@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ramirez vs Luffy — Double Edit + Pompe</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0b1020;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 100vh; font-family: 'Segoe UI', Arial, sans-serif;
+    color: #fff; gap: 12px; padding: 16px;
+  }
+  h1 {
+    font-size: 18px; letter-spacing: 2px; text-transform: uppercase;
+    color: #ffd23f; text-shadow: 0 0 12px rgba(255,210,63,.5);
+  }
+  canvas {
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(80,160,255,.25), 0 10px 30px rgba(0,0,0,.6);
+    max-width: 100%;
+  }
+  #replay {
+    background: linear-gradient(135deg,#3b82f6,#8b5cf6);
+    border: none; color: #fff; font-weight: bold; font-size: 15px;
+    padding: 10px 28px; border-radius: 8px; cursor: pointer;
+    letter-spacing: 1px; text-transform: uppercase;
+    box-shadow: 0 4px 15px rgba(59,130,246,.4);
+    display: none;
+  }
+  #replay:hover { transform: scale(1.05); }
+</style>
+</head>
+<body>
+<h1>Ramirez vs Monkey D. Luffy</h1>
+<canvas id="game" width="960" height="540"></canvas>
+<button id="replay" onclick="start()">Rejouer ▶</button>
+<script>
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const GROUND = H - 80;
+
+let t0 = 0, running = false;
+
+function start() {
+  t0 = performance.now();
+  running = true;
+  document.getElementById('replay').style.display = 'none';
+  requestAnimationFrame(loop);
+}
+
+function now() { return (performance.now() - t0) / 1000; }
+
+// ---------- helpers ----------
+function rr(x, y, w, h, r, fill) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+function circle(x, y, r, fill) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function ease(t) { return t < .5 ? 2*t*t : 1 - Math.pow(-2*t+2, 2)/2; }
+
+// ---------- décor ----------
+function drawBackground(t) {
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
+  sky.addColorStop(0, '#4aa8e8');
+  sky.addColorStop(.7, '#9fd8f5');
+  sky.addColorStop(1, '#d8f0c0');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, GROUND);
+
+  // soleil
+  circle(820, 70, 38, 'rgba(255,240,150,.95)');
+  circle(820, 70, 55, 'rgba(255,240,150,.25)');
+
+  // nuages
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  const cx = ((t * 12) % (W + 300)) - 150;
+  [[cx, 60], [cx + 220, 110], [cx + 420, 70]].forEach(([x, y]) => {
+    circle(x, y, 22, 'rgba(255,255,255,.9)');
+    circle(x + 24, y + 6, 17, 'rgba(255,255,255,.9)');
+    circle(x - 24, y + 6, 15, 'rgba(255,255,255,.9)');
+  });
+
+  // collines lointaines
+  ctx.fillStyle = '#7cc47f';
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND);
+  ctx.quadraticCurveTo(160, GROUND - 90, 340, GROUND);
+  ctx.quadraticCurveTo(560, GROUND - 120, 780, GROUND);
+  ctx.quadraticCurveTo(880, GROUND - 70, W, GROUND);
+  ctx.fill();
+
+  // sol
+  const grass = ctx.createLinearGradient(0, GROUND, 0, H);
+  grass.addColorStop(0, '#5cb85c');
+  grass.addColorStop(1, '#3e8e41');
+  ctx.fillStyle = grass;
+  ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.strokeStyle = 'rgba(0,0,0,.12)';
+  for (let i = 0; i < 20; i++) {
+    const gx = (i * 97 + 30) % W, gy = GROUND + 12 + (i * 53) % 55;
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 8, gy - 7); ctx.stroke();
+  }
+
+  // câble / pylône decor
+  ctx.fillStyle = '#6b7280';
+  ctx.fillRect(60, GROUND - 170, 8, 170);
+  ctx.fillRect(30, GROUND - 150, 68, 6);
+}
+
+// murs Fortnite en bois
+function drawWall(x, edited) {
+  const w = 90, h = 130, y = GROUND - h;
+  if (edited >= 1) {
+    // porte ouverte : reste que le contour
+    ctx.save();
+    ctx.globalAlpha = .35;
+  }
+  ctx.fillStyle = '#b07a3f';
+  ctx.strokeStyle = '#7a4f22';
+  ctx.lineWidth = 5;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
+  // planches
+  ctx.strokeStyle = 'rgba(90,55,20,.6)';
+  ctx.lineWidth = 2;
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(x, y + i*h/4); ctx.lineTo(x + w, y + i*h/4); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(x + w/2, y); ctx.lineTo(x + w/2, y + h); ctx.stroke();
+  ctx.restore();
+  // liseré bleu de build fraîchement posé
+  if (edited < 1) {
+    ctx.strokeStyle = 'rgba(90,180,255,.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  }
+}
+
+// ---------- personnages ----------
+function drawLuffy(x, y, state, t) {
+  // y = pieds
+  ctx.save();
+  ctx.translate(x, y);
+
+  // ombre
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 26, 7, 0, 0, Math.PI*2); ctx.fill();
+
+  if (state === 'hit' || state === 'dead') {
+    ctx.rotate(state === 'dead' ? Math.PI/2 : -0.5);
+  }
+
+  // jambes (short noir)
+  rr(-16, -55, 13, 32, 5, '#1f2937');
+  rr(4, -55, 13, 32, 5, '#1f2937');
+  // sandales + peau
+  rr(-17, -26, 15, 9, 4, '#c68642');
+  rr(3, -26, 15, 9, 4, '#c68642');
+  // torse (veste rouge ouverte, peau au milieu)
+  rr(-18, -100, 36, 48, 8, '#dc2626');
+  rr(-9, -100, 18, 48, 4, '#eab07f'); // peau ventre
+  // cicatrice
+  ctx.strokeStyle = '#a15c3c'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-2, -92); ctx.lineTo(4, -62); ctx.stroke();
+  // bras
+  const armSwing = state === 'idle' ? Math.sin(t*2)*4 : 0;
+  rr(-28, -96, 10, 40, 5, '#eab07f');
+  rr(19, -96 + armSwing, 10, 40, 5, '#eab07f');
+  // cou + tête
+  rr(-6, -112, 12, 10, 3, '#eab07f');
+  circle(0, -124, 16, '#eab07f');
+  // cheveux noirs
+  ctx.beginPath();
+  ctx.arc(0, -127, 16, Math.PI, Math.PI*2);
+  ctx.fillStyle = '#111';
+  ctx.fill();
+  // yeux
+  circle(-6, -124, 2, '#111');
+  circle(6, -124, 2, '#111');
+  // sourire
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, -119, 7, .15*Math.PI, .85*Math.PI); ctx.stroke();
+  // chapeau de paille
+  ctx.fillStyle = '#f2d16b';
+  ctx.beginPath(); ctx.ellipse(0, -138, 30, 8, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -140, 17, Math.PI, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-16, -141); ctx.lineTo(16, -141); ctx.stroke();
+  // bandeau "5.6k"
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center';
+  ctx.fillText('MONKEY D. LUFFY', 0, -156);
+  ctx.restore();
+}
+
+function drawRamirez(x, y, phase, t) {
+  // phase: 'run' | 'edit' | 'aim' | 'shoot'
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.ellipse(0, 2, 26, 7, 0, 0, Math.PI*2); ctx.fill();
+
+  const bob = phase === 'run' ? Math.abs(Math.sin(t*14))*4 : Math.sin(t*3)*1.5;
+  ctx.translate(0, -bob);
+
+  // jambes (pantalon bleu)
+  const legA = phase === 'run' ? Math.sin(t*14)*10 : 0;
+  rr(-15 + legA*.4, -55, 13, 34, 5, '#2563eb');
+  rr(3 - legA*.4, -55, 13, 34, 5, '#2563eb');
+  // bottes
+  rr(-17 + legA*.4, -26, 17, 10, 4, '#3f2d1d');
+  rr(1 - legA*.4, -26, 17, 10, 4, '#3f2d1d');
+  // torse (veste bleue)
+  rr(-19, -102, 38, 50, 8, '#1d4ed8');
+  rr(-19, -102, 38, 16, 8, '#1e40af');
+  // bras
+  rr(-30, -98, 11, 42, 5, '#1d4ed8');
+  rr(20, -98, 11, 42, 5, '#1d4ed8');
+  // mains
+  circle(-25, -56, 5, '#e8b98a');
+  circle(25, -56, 5, '#e8b98a');
+  // tête
+  rr(-6, -114, 12, 12, 3, '#e8b98a');
+  circle(0, -126, 16, '#e8b98a');
+  // cheveux châtains queue de cheval
+  ctx.beginPath();
+  ctx.arc(0, -129, 16, Math.PI*.95, Math.PI*2.05);
+  ctx.fillStyle = '#6b4423';
+  ctx.fill();
+  rr(-20, -132, 8, 26, 4, '#6b4423');
+  // yeux (regard vers la droite)
+  circle(4, -126, 2, '#111');
+  circle(10, -126, 2, '#111');
+  // bandeau
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.font = 'bold 11px Arial'; ctx.textAlign = 'center';
+  ctx.fillText('RAMIREZ', 0, -158);
+
+  // pompe (fusil à pompe) dans les phases aim/shoot
+  if (phase === 'aim' || phase === 'shoot') {
+    ctx.save();
+    ctx.translate(8, -80);
+    ctx.rotate(phase === 'shoot' ? -0.08 : 0);
+    // canon
+    rr(0, -5, 62, 9, 3, '#333');
+    rr(0, -12, 30, 10, 3, '#5b3a1e'); // crosse
+    rr(26, -8, 14, 12, 3, '#222');    // pompe
+    ctx.restore();
+    if (phase === 'shoot') {
+      // flash de bouche
+      ctx.save();
+      ctx.translate(76, -85);
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, r1 = i%2 ? 8 : 26;
+        ctx.lineTo(Math.cos(a)*r1, Math.sin(a)*r1);
+      }
+      ctx.closePath(); ctx.fill();
+      circle(0, 0, 10, '#fff7cc');
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+// effet d'édition (grille qui flash)
+function drawEditFx(x, y, p) {
+  ctx.save();
+  ctx.globalAlpha = 1 - p;
+  ctx.strokeStyle = '#7dd3fc';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(x - 4, y - 134, 98, 138);
+  ctx.font = 'bold 20px Arial';
+  ctx.fillStyle = '#7dd3fc';
+  ctx.textAlign = 'center';
+  ctx.fillText('EDIT!', x + 45, y - 145);
+  ctx.restore();
+}
+
+// particules de tir
+let pellets = [];
+function spawnPellets() {
+  for (let i = 0; i < 14; i++) {
+    pellets.push({
+      x: ramX + 80, y: GROUND - 85,
+      vx: 8 + Math.random()*6, vy: (Math.random() - .5) * 4,
+      life: 1
+    });
+  }
+  for (let i = 0; i < 20; i++) {
+    pellets.push({
+      x: ramX + 80, y: GROUND - 85,
+      vx: 3 + Math.random()*4, vy: -Math.random()*5,
+      life: 1, spark: true
+    });
+  }
+}
+function drawPellets(dt) {
+  pellets = pellets.filter(p => p.life > 0);
+  pellets.forEach(p => {
+    p.x += p.vx; p.y += p.vy;
+    if (p.spark) p.vy += .3;
+    p.life -= dt * 1.8;
+    ctx.globalAlpha = Math.max(0, p.life);
+    circle(p.x, p.y, p.spark ? 3 : 2, p.spark ? '#ffd23f' : '#fff');
+    ctx.globalAlpha = 1;
+  });
+}
+
+// états
+let ramX = -60, editCount = 0, shotDone = false, luffyState = 'idle';
+let luffyHitX = 0, particlesDead = [];
+
+function reset() {
+  ramX = -60; editCount = 0; shotDone = false;
+  luffyState = 'idle'; luffyHitX = 0; pellets = []; particlesDead = [];
+}
+
+function drawDeadParticles(t) {
+  particlesDead.forEach(p => {
+    ctx.globalAlpha = Math.max(0, 1 - (t - p.t0) / 1.2);
+    circle(p.x, p.y, p.r, '#fff');
+    ctx.globalAlpha = 1;
+  });
+}
+
+function drawBanner(t, sinceShot) {
+  if (sinceShot < 0.7) return;
+  const p = clamp((sinceShot - 0.7) / 0.4, 0, 1);
+  ctx.save();
+  ctx.globalAlpha = p;
+  const bw = 560, bh = 74, bx = (W - bw)/2, by = 40;
+  rr(bx, by, bw, bh, 10, 'rgba(10,14,30,.85)');
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2;
+  ctx.strokeRect(bx, by, bw, bh);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillText('RAMIREZ', bx + 24, by + 45);
+  ctx.font = '16px Arial';
+  ctx.fillStyle = '#fff';
+  ctx.fillText('a éliminé', bx + 130, by + 44);
+  ctx.font = 'bold 22px Arial';
+  ctx.fillStyle = '#f87171';
+  ctx.fillText('MONKEY D. LUFFY', bx + 230, by + 45);
+  // icône pompe
+  ctx.fillStyle = '#ffd23f';
+  ctx.font = '20px Arial';
+  ctx.fillText('🔫', bx + 430, by + 46);
+  ctx.font = 'bold 12px Arial';
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  ctx.fillText('POMPE — 186 dmg', bx + 24, by + 64);
+  ctx.restore();
+}
+
+function drawSpeedLines(t) {
+  if (t < 2.2 || t > 2.9) return;
+  ctx.strokeStyle = 'rgba(255,255,255,.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 10; i++) {
+    const y = 40 + i*48 + Math.sin(t*20+i)*5;
+    ctx.beginPath();
+    ctx.moveTo(W - ((t*900 + i*140) % (W+200)), y);
+    ctx.lineTo(W - ((t*900 + i*140) % (W+200)) - 60, y);
+    ctx.stroke();
+  }
+}
+
+let lastT = 0;
+function loop(ts) {
+  const t = (ts - t0) / 1000;
+  const dt = Math.min(0.05, (ts - lastT)/1000 || 0.016);
+  lastT = ts;
+
+  ctx.clearRect(0, 0, W, H);
+  drawBackground(t);
+
+  // position des murs
+  const wall1X = 430, wall2X = 560;
+
+  // ===== timeline =====
+  // 0.0–1.0 : Luffy idle
+  // 0.4–2.4 : Ramirez court vers les murs
+  // 2.4–3.0 : double edit (2 murs)
+  // 3.0–3.6 : vise
+  // 3.6     : TIR
+  // 3.6–4.2 : Luffy touché, vole
+  // 4.2+    : élimination
+
+  // Ramirez
+  if (t < 2.4) {
+    ramX = -60 + ease(clamp((t - 0.4) / 2.0, 0, 1)) * (wall1X - 130 + 60);
+    drawRamirez(ramX, GROUND, t > 0.4 ? 'run' : 'idle', t);
+  } else if (t < 3.0) {
+    ramX = wall1X - 130;
+    const ep = (t - 2.4) / 0.6;
+    drawRamirez(ramX, GROUND, 'edit', t);
+    if (ep < 1) drawEditFx(wall1X, GROUND, ep);
+    if (ep > .45 && ep < 1.6) drawEditFx(wall2X, GROUND, ep - .5);
+  } else if (t < 3.6) {
+    drawRamirez(ramX, GROUND, 'aim', t);
+  } else {
+    drawRamirez(ramX, GROUND, 'shoot', t);
+  }
+
+  // murs (edités après 2.4+0.55 et 2.4+1.05)
+  const edited1 = t > 2.95 ? 1 : 0;
+  const edited2 = t > 3.45 ? 1 : 0;
+  drawWall(wall1X, edited1);
+  drawWall(wall2X, edited2);
+
+  // Luffy
+  const luffyX = 760;
+  if (t < 3.6) {
+    drawLuffy(luffyX, GROUND, 'idle', t);
+    // petite bulle "où est-il passé ??"
+    if (t > 2.6 && t < 3.5) {
+      ctx.font = '13px Arial'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.fillText('??? il est où ?', luffyX, GROUND - 185);
+    }
+  } else {
+    const st = t - 3.6;
+    luffyState = 'dead';
+    const flyX = luffyX + ease(clamp(st / .6, 0, 1)) * 90;
+    const flyY = GROUND - Math.sin(clamp(st / .6, 0, 1) * Math.PI) * 60;
+    drawLuffy(flyX, flyY, 'dead', t);
+    if (st > 0.05 && particlesDead.length === 0) {
+      for (let i = 0; i < 18; i++) {
+        particlesDead.push({ x: flyX, y: flyY - 80, r: 2 + Math.random()*4, t0: t });
+      }
+    }
+    drawDeadParticles(t);
+  }
+
+  drawSpeedLines(t);
+  if (t >= 3.6 && !shotDone) { shotDone = true; spawnPellets(); }
+  drawPellets(dt);
+
+  // texte "DOUBLE EDIT" stylé
+  if (t > 2.45 && t < 3.1) {
+    ctx.save();
+    ctx.globalAlpha = clamp((3.1 - t) / .3, 0, 1);
+    ctx.font = 'italic bold 44px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.strokeStyle = '#0b1020'; ctx.lineWidth = 6;
+    ctx.strokeText('DOUBLE EDIT !', W/2, 110);
+    ctx.fillText('DOUBLE EDIT !', W/2, 110);
+    ctx.restore();
+  }
+
+  drawBanner(t, t - 3.6);
+
+  // HUD
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 13px Arial';
+  ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.fillRect(12, H - 40, 190, 26);
+  ctx.fillStyle = '#ffd23f';
+  ctx.fillText('🎯 Pompe équipée', 20, H - 22);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  ctx.fillText('Zone 7 • Tempête : 2:30', W - 16, H - 22);
+
+  if (t < 12) {
+    requestAnimationFrame(loop);
+  } else {
+    running = false;
+    document.getElementById('replay').style.display = 'block';
+  }
+}
+
+reset();
+start();
+</script>
+</body>
+</html>
